@@ -1,0 +1,79 @@
+name: Flutter Android CI
+
+on:
+  push:
+    branches: ['feature/tf-flutter-ci-apk']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Archive the verified Git history
+        run: |
+          git branch -f main origin/main
+          git update-ref refs/heads/entrega-ci HEAD
+          git bundle create saludconecta-mobile.bundle --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saludconecta-mobile-source
+          path: saludconecta-mobile.bundle
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Run Flutter widget tests
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded | tee flutter-test.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saludconecta-flutter-tests
+          path: flutter-test.txt
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saludconecta-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+      - name: Allow the Android emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and start the app on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: >-
+            adb install build/app/outputs/flutter-apk/app-debug.apk &&
+            adb shell am start -W -n pe.gob.minsa.conecta/.MainActivity &&
+            sleep 4 &&
+            adb shell pidof pe.gob.minsa.conecta &&
+            adb exec-out screencap -p > saludconecta-android-inicio.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saludconecta-android-smoke
+          path: saludconecta-android-inicio.png
+          if-no-files-found: error

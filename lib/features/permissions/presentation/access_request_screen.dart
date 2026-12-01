@@ -62,10 +62,11 @@ class AccessRequestScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: const [
+                const Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
                     StatusPill('EXPEDIENTE CLÍNICO DIGITAL'),
-                    SizedBox(width: 6),
                     StatusPill('ESTADO: PENDIENTE', color: AppPalette.amber),
                   ],
                 ),
